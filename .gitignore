@@ -51,3 +51,8 @@ logs/
 
 # Docker
 *.override.yml
+
+# Speckit / Specify
+.specify/
+.claude/skills/speckit-*/
+specs/
