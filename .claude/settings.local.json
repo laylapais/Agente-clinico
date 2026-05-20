@@ -1,9 +1,0 @@
-{
-  "permissions": {
-    "allow": [
-      "PowerShell(c:\\\\Users\\\\elygl\\\\fastapi\\\\.venv\\\\Scripts\\\\python.exe -c \"import google.generativeai; print\\('gemini OK'\\)\" 2>&1)",
-      "PowerShell(c:\\\\Users\\\\elygl\\\\fastapi\\\\.venv\\\\Scripts\\\\pip.exe install -e \"c:\\\\Users\\\\elygl\\\\fastapi[dev]\" 2>&1)",
-      "PowerShell(netstat -ano)"
-    ]
-  }
-}
