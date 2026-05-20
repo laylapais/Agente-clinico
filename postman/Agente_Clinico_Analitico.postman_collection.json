@@ -1,0 +1,484 @@
+{
+  "info": {
+    "_postman_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "name": "Agente Clínico Analítico",
+    "description": "Coleção de requisições para a API REST do Agente Clínico Analítico.\n\n**Stack:** FastAPI + PydanticAI + LiteLLM\n\n**Fluxo:**\n1. Request chega no endpoint `/analyze`\n2. Backend aplica heurísticas determinísticas (frequência, intervalo, termos negativos)\n3. LLM (via LiteLLM) gera apenas a resposta textual — nunca realiza cálculos\n4. Resposta retorna `answer`, `confidence`, `explanation` e `evidence`\n\n**Campo `model` (opcional):**\n- Omitido → usa `gpt-4o` (default do código)\n- `\"gpt-4o\"` → OpenAI GPT-4o\n- `\"anthropic/claude-sonnet-4-6\"` → Anthropic Claude\n- `\"gemini/gemini-2.0-flash\"` → Google Gemini\n- Qualquer modelo suportado pelo LiteLLM\n\n**Variáveis de ambiente:**\n- `base_url`: URL base da API (padrão: `http://localhost:8000`)\n\n**Como usar:**\n1. Importe esta coleção e o environment `Agente Clinico - Local`\n2. Suba a infra: `make up`\n3. Inicie a API: `make dev`\n4. Execute `make seed` para popular o banco com pacientes de teste",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string",
+      "description": "URL base da API"
+    }
+  ],
+  "item": [
+    {
+      "name": "Análise Clínica",
+      "description": "Endpoint principal de análise de evolução clínica. Recebe o código do paciente, uma pergunta em linguagem natural e opcionalmente o modelo LiteLLM a ser usado. Retorna resposta gerada pelo LLM com base nas heurísticas calculadas no backend.",
+      "item": [
+        {
+          "name": "Paciente com Piora Recente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "description": "ID de correlação para rastreamento nos logs (opcional — gerado automaticamente se ausente)"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": \"88675\",\n  \"question\": \"Paciente piorou nos últimos 7 dias?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/agent/analyze",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "agent", "analyze"]
+            },
+            "description": "Analisa um paciente do perfil **worsening** (código `88675`), que possui:\n- Alta frequência de atendimentos recentes\n- Intervalos reduzidos entre visitas\n- Termos negativos nas evoluções (\"dor intensa\", \"piora funcional\")\n\n`model` vazio → usa `LITELLM_MODEL` definido no `.env` do servidor.\n\n**Resposta esperada:** `confidence` alto (0.7–0.9), explanation com 2–3 sinais de agravamento, `detected_terms` com termos negativos.\n\n> Requer `make seed` executado previamente."
+          },
+          "response": [
+            {
+              "name": "200 OK — Piora detectada",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"patient_id\": \"88675\",\n  \"question\": \"Paciente piorou nos últimos 7 dias?\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/v1/agent/analyze",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "agent", "analyze"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                { "key": "Content-Type", "value": "application/json" },
+                { "key": "X-Correlation-ID", "value": "f47ac10b-58cc-4372-a567-0e02b2c3d479" }
+              ],
+              "body": "{\n  \"answer\": \"Há sinais de piora recente. O paciente apresentou aumento na frequência de atendimentos e reduziu o intervalo médio entre visitas, além de relatos de dor intensa e piora funcional nas evoluções recentes.\",\n  \"confidence\": 0.84,\n  \"explanation\": [\n    \"frequência de atendimentos aumentou\",\n    \"intervalo médio reduziu\",\n    \"evoluções recentes possuem termos negativos\"\n  ],\n  \"evidence\": {\n    \"recent_visits\": 6,\n    \"avg_interval_days\": 1.8,\n    \"detected_terms\": [\"dor intensa\", \"piora funcional\"]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Paciente Estável",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Correlation-ID", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": \"1001\",\n  \"question\": \"Como está a evolução clínica do paciente?\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/agent/analyze",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "agent", "analyze"]
+            },
+            "description": "Analisa um paciente do perfil **stable** (código `1001`–`1015`), que possui:\n- Baixa frequência de atendimentos\n- Intervalos longos e regulares entre visitas\n- Evoluções com termos positivos (\"dor controlada\", \"melhora\")\n\n**Resposta esperada:** `confidence` baixo (0.0–0.2), explanation com \"sem sinais de agravamento\".\n\n> Requer `make seed` executado previamente."
+          },
+          "response": [
+            {
+              "name": "200 OK — Paciente estável",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"patient_id\": \"1001\",\n  \"question\": \"Como está a evolução clínica do paciente?\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/v1/agent/analyze",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "agent", "analyze"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                { "key": "Content-Type", "value": "application/json" },
+                { "key": "X-Correlation-ID", "value": "a1b2c3d4-e5f6-7890-abcd-111111111111" }
+              ],
+              "body": "{\n  \"answer\": \"O paciente apresenta quadro estável, sem sinais de agravamento. As visitas são espaçadas e as evoluções recentes não indicam piora clínica significativa.\",\n  \"confidence\": 0.1,\n  \"explanation\": [\n    \"sem sinais de agravamento detectados\"\n  ],\n  \"evidence\": {\n    \"recent_visits\": 1,\n    \"avg_interval_days\": 21.0,\n    \"detected_terms\": []\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Paciente Crônico",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Correlation-ID", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": \"3001\",\n  \"question\": \"O paciente está em processo de melhora ou piora nos últimos 30 dias?\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/agent/analyze",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "agent", "analyze"]
+            },
+            "description": "Analisa um paciente do perfil **chronic** (código `3001`–`3010`), com:\n- Múltiplos CIDs (multidisciplinar)\n- Alta recorrência de atendimentos\n- Evoluções mistas (positivas e negativas)\n\n**Resposta esperada:** `confidence` médio (0.3–0.6), `detected_terms` variados.\n\n> Requer `make seed` executado previamente."
+          },
+          "response": [
+            {
+              "name": "200 OK — Paciente crônico",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"patient_id\": \"3001\",\n  \"question\": \"O paciente está em processo de melhora ou piora nos últimos 30 dias?\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/v1/agent/analyze",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "agent", "analyze"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"answer\": \"O paciente crônico apresenta padrão de atendimentos recorrentes com múltiplas especialidades. Há sinais moderados de agravamento pontual, mas sem deterioração progressiva clara nos últimos 30 dias.\",\n  \"confidence\": 0.45,\n  \"explanation\": [\n    \"frequência de atendimentos aumentou\",\n    \"evoluções recentes possuem termos negativos\"\n  ],\n  \"evidence\": {\n    \"recent_visits\": 4,\n    \"avg_interval_days\": 5.2,\n    \"detected_terms\": [\"limitação funcional\"]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Paciente Recuperado",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Correlation-ID", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": \"4001\",\n  \"question\": \"O paciente pode receber alta?\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/agent/analyze",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "agent", "analyze"]
+            },
+            "description": "Analisa um paciente do perfil **recovered** (código `4001`–`4010`), com:\n- Frequência decrescente de atendimentos\n- Evoluções recentes com termos positivos (\"melhora funcional\", \"alta\")\n- Intervalos crescentes entre visitas\n\n**Resposta esperada:** `confidence` baixo, explicação com perfil de recuperação.\n\n> Requer `make seed` executado previamente."
+          },
+          "response": []
+        },
+        {
+          "name": "Modelo Anthropic (Claude)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Correlation-ID", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": \"88675\",\n  \"question\": \"Paciente piorou nos últimos 7 dias?\",\n  \"model\": \"anthropic/claude-sonnet-4-6\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/agent/analyze",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "agent", "analyze"]
+            },
+            "description": "Mesma análise do caso 1, mas forçando o uso do **Claude Sonnet** via LiteLLM.\n\nRequer `ANTHROPIC_API_KEY` configurada no servidor.\n\nOutros exemplos de `model`:\n- `\"gpt-4o\"` → OpenAI\n- `\"anthropic/claude-opus-4-7\"` → Claude Opus\n- `\"gemini/gemini-2.0-flash\"` → Google Gemini\n- `\"ollama/llama3\"` → Ollama local\n\nO cache é isolado por modelo — a mesma pergunta com modelos diferentes gera entradas de cache independentes."
+          },
+          "response": [
+            {
+              "name": "200 OK — Resposta via Claude",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"patient_id\": \"88675\",\n  \"question\": \"Paciente piorou nos últimos 7 dias?\",\n  \"model\": \"anthropic/claude-sonnet-4-6\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/v1/agent/analyze",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "agent", "analyze"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"answer\": \"Com base nos dados fornecidos, há evidências de piora recente. O aumento na frequência de atendimentos e a redução do intervalo médio entre visitas, combinados com os termos negativos nas evoluções, indicam agravamento clínico.\",\n  \"confidence\": 0.84,\n  \"explanation\": [\n    \"frequência de atendimentos aumentou\",\n    \"intervalo médio reduziu\",\n    \"evoluções recentes possuem termos negativos\"\n  ],\n  \"evidence\": {\n    \"recent_visits\": 6,\n    \"avg_interval_days\": 1.8,\n    \"detected_terms\": [\"dor intensa\", \"piora funcional\"]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Cache — Segunda chamada (deve ser mais rápida)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": \"88675\",\n  \"question\": \"Paciente piorou nos últimos 7 dias?\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/agent/analyze",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "agent", "analyze"]
+            },
+            "description": "Mesma requisição do caso 1. Na segunda chamada, a resposta vem do **cache Redis** (TTL: 300s) sem chamar o LLM.\n\n**Como verificar:** compare o tempo de resposta — a segunda chamada deve ser significativamente mais rápida.\n\nNos logs do servidor você verá:\n```\n{\"event\": \"cache_hit\", \"patient_id\": \"88675\"}\n```\nem vez de:\n```\n{\"event\": \"cache_miss\", \"patient_id\": \"88675\"}\n```\n\n**Nota:** o cache é isolado por `(patient_id, question, model)`. Mudar o campo `model` gera um cache miss mesmo para a mesma pergunta."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Erros e Validações",
+      "description": "Casos de erro e validação de entrada. Útil para verificar o comportamento da API com inputs inválidos.",
+      "item": [
+        {
+          "name": "404 — Paciente não encontrado",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": \"PACIENTE_INEXISTENTE\",\n  \"question\": \"Como está o paciente?\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/agent/analyze",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "agent", "analyze"]
+            },
+            "description": "Paciente com código inexistente no banco de dados.\n\n**Resposta esperada:** HTTP 404 com `error: \"patient_not_found\"`."
+          },
+          "response": [
+            {
+              "name": "404 Not Found",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"patient_id\": \"PACIENTE_INEXISTENTE\",\n  \"question\": \"Como está o paciente?\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/v1/agent/analyze",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "agent", "analyze"]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": \"patient_not_found\",\n  \"message\": \"Paciente 'PACIENTE_INEXISTENTE' não encontrado\",\n  \"correlation_id\": \"f47ac10b-58cc-4372-a567-0e02b2c3d479\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "422 — Pergunta muito curta (< 5 chars)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": \"88675\",\n  \"question\": \"ok\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/agent/analyze",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "agent", "analyze"]
+            },
+            "description": "A pergunta precisa ter entre **5 e 500 caracteres**. \"ok\" tem apenas 2 caracteres.\n\n**Resposta esperada:** HTTP 422 Unprocessable Entity."
+          },
+          "response": [
+            {
+              "name": "422 Unprocessable Entity",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"patient_id\": \"88675\",\n  \"question\": \"ok\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/v1/agent/analyze",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "agent", "analyze"]
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"detail\": [\n    {\n      \"type\": \"string_too_short\",\n      \"loc\": [\"body\", \"question\"],\n      \"msg\": \"String should have at least 5 characters\",\n      \"input\": \"ok\",\n      \"ctx\": { \"min_length\": 5 }\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "422 — Campo patient_id ausente",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Como está o paciente?\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/agent/analyze",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "agent", "analyze"]
+            },
+            "description": "O campo `patient_id` é obrigatório. Requisição sem ele deve retornar 422.\n\n**Resposta esperada:** HTTP 422 com detalhes do campo faltante."
+          },
+          "response": [
+            {
+              "name": "422 — Falta patient_id",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"question\": \"Como está o paciente?\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/v1/agent/analyze",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "agent", "analyze"]
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"detail\": [\n    {\n      \"type\": \"missing\",\n      \"loc\": [\"body\", \"patient_id\"],\n      \"msg\": \"Field required\",\n      \"input\": { \"question\": \"Como está o paciente?\" }\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "422 — patient_id muito longo (> 20 chars)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": \"CODIGO_EXTREMAMENTE_LONGO_INVALIDO\",\n  \"question\": \"Como está o paciente nos últimos dias?\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/agent/analyze",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "agent", "analyze"]
+            },
+            "description": "O campo `patient_id` aceita no máximo **20 caracteres**.\n\n**Resposta esperada:** HTTP 422 com `string_too_long`."
+          },
+          "response": []
+        },
+        {
+          "name": "422 — Body vazio",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/agent/analyze",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "agent", "analyze"]
+            },
+            "description": "Body JSON vazio — ambos os campos obrigatórios ausentes.\n\n**Resposta esperada:** HTTP 422 listando os dois campos faltantes."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Health Check",
+      "description": "Endpoint de saúde da aplicação. Verifica conectividade com PostgreSQL e Redis.",
+      "item": [
+        {
+          "name": "GET /health — Todos os serviços OK",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/health",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "health"]
+            },
+            "description": "Verifica o status da aplicação e suas dependências.\n\n**Campos da resposta:**\n- `status`: `healthy` (tudo OK) ou `degraded` (algum serviço indisponível)\n- `version`: versão da aplicação (definida em `pyproject.toml`)\n- `database`: `connected` ou `unavailable`\n- `cache`: `connected` ou `unavailable`\n\n**Ideal para:** liveness/readiness probes no Kubernetes, monitoramento externo."
+          },
+          "response": [
+            {
+              "name": "200 OK — Healthy",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/health",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "health"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"status\": \"healthy\",\n  \"version\": \"1.0.0\",\n  \"database\": \"connected\",\n  \"cache\": \"connected\"\n}"
+            },
+            {
+              "name": "200 OK — Degraded (banco indisponível)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/health",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "health"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"status\": \"degraded\",\n  \"version\": \"1.0.0\",\n  \"database\": \"unavailable\",\n  \"cache\": \"connected\"\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
